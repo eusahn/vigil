@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: vigil
+spec:
+  selector:
+    app: vigil-api
+  ports:
+    - port: 80
+      targetPort: 8000

@@ -1,0 +1,26 @@
+{{- if .Values.ingress.enabled }}
+# traefik on k3s/k3d; an ALB via aws-load-balancer-controller on EKS —
+# same resource, different ingressClassName.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vigil
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: vigil
+                port:
+                  number: 80
+{{- end }}

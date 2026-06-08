@@ -1,0 +1,109 @@
+# Zero-trust inside the namespace: deny everything, then allow exactly the
+# flows the system needs. (kubelet health probes bypass NetworkPolicy.)
+#
+# The DB egress is environment-aware: locally it targets the in-cluster
+# vigil-db pod; on EKS the DB is RDS (an IP in the VPC), so it targets
+# postgres.externalCidr instead. Without this, default-deny would block the
+# pods from reaching RDS and history would silently fail.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Everyone may resolve DNS (CoreDNS lives in kube-system).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# api: traffic in from the ingress controller; out to the DB and the apiserver.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vigil-api
+spec:
+  podSelector:
+    matchLabels:
+      app: vigil-api
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system # traefik (k3s) / ingress controller ns
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    {{- include "vigil.dbEgress" . | nindent 4 }}
+    - to: # kube-apiserver (node IP, not a pod — must be an ipBlock rule)
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 6443
+        - protocol: TCP
+          port: 443
+---
+# operator: nothing in; out to probe targets (80/443), the DB, the apiserver.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vigil-operator
+spec:
+  podSelector:
+    matchLabels:
+      app: vigil-operator
+  policyTypes: [Ingress, Egress]
+  egress:
+    {{- include "vigil.dbEgress" . | nindent 4 }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443
+{{- if .Values.postgres.enabled }}
+---
+# postgres (local dev only): only the api and operator may connect; no egress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vigil-db
+spec:
+  podSelector:
+    matchLabels:
+      app: vigil-db
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: vigil-api
+        - podSelector:
+            matchLabels:
+              app: vigil-operator
+      ports:
+        - protocol: TCP
+          port: 5432
+{{- end }}

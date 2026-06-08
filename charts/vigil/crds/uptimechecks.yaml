@@ -1,0 +1,67 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: uptimechecks.vigil.dev
+spec:
+  group: vigil.dev
+  scope: Namespaced
+  names:
+    kind: UptimeCheck
+    plural: uptimechecks
+    singular: uptimecheck
+    shortNames: [uc]
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      subresources:
+        status: {} # status writable only via the /status subresource (operator-owned)
+      additionalPrinterColumns:
+        - name: URL
+          type: string
+          jsonPath: .spec.url
+        - name: State
+          type: string
+          jsonPath: .status.state
+        - name: Code
+          type: integer
+          jsonPath: .status.lastCode
+        - name: Latency(ms)
+          type: integer
+          jsonPath: .status.latencyMs
+        - name: Since
+          type: string
+          jsonPath: .status.since
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  pattern: "^https?://"
+                intervalSeconds:
+                  type: integer
+                  minimum: 5
+                  default: 30
+                timeoutSeconds:
+                  type: integer
+                  minimum: 1
+                  default: 5
+            status:
+              type: object
+              properties:
+                state:
+                  type: string
+                  enum: [up, down, pending]
+                lastCode:
+                  type: integer
+                latencyMs:
+                  type: integer
+                checkedAt:
+                  type: string
+                since:
+                  type: string

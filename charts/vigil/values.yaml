@@ -1,0 +1,33 @@
+image:
+  repository: vigil
+  tag: dev
+  pullPolicy: IfNotPresent
+
+ingress:
+  enabled: true
+  className: "" # empty = cluster default (traefik on k3s); "alb" on EKS
+  annotations: {} # ALB controller annotations come from values-eks.yaml
+
+alerts:
+  webhookUrl: ""    # state-change webhooks disabled when empty
+  webhookSecret: "" # optional HMAC signing of alert bodies
+
+postgres:
+  # Dev-only ephemeral Postgres for local clusters. On EKS this is false and the
+  # app points at RDS; the vigil-db secret is created from the RDS DSN (runbook).
+  enabled: true
+  password: vigil-dev-password # local dev only
+  externalCidr: "" # set on EKS (values-eks.yaml) to the VPC CIDR for RDS egress
+
+# Demo checks installed with the release; manage more via `kubectl apply`.
+checks:
+  - name: github
+    url: https://github.com
+    intervalSeconds: 30
+  - name: example
+    url: https://example.com
+    intervalSeconds: 30
+  - name: always-down # deliberately unresolvable: keeps the failure path visible
+    url: https://broken.invalid
+    intervalSeconds: 30
+    timeoutSeconds: 3

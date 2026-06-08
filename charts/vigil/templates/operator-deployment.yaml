@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vigil-operator
+spec:
+  replicas: 1 # kopf is a singleton here; HA needs leader election (peering)
+  selector:
+    matchLabels:
+      app: vigil-operator
+  template:
+    metadata:
+      labels:
+        app: vigil-operator
+    spec:
+      serviceAccountName: vigil-operator
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: operator
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["kopf", "run", "--namespace={{ .Release.Namespace }}", "--standalone", "/app/src/vigil/operator.py"]
+          env:
+            - name: VIGIL_DB_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: vigil-db
+                  key: dsn
+            {{- if .Values.alerts.webhookUrl }}
+            - name: ALERT_WEBHOOK_URL
+              value: {{ .Values.alerts.webhookUrl | quote }}
+            {{- end }}
+            {{- if .Values.alerts.webhookSecret }}
+            - name: ALERT_WEBHOOK_SECRET
+              value: {{ .Values.alerts.webhookSecret | quote }}
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 192Mi

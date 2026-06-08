@@ -1,0 +1,21 @@
+# Overlay for EKS: `helm install -f values.yaml -f values-eks.yaml`.
+# Only the differences from local k3d live here.
+
+image:
+  # Overridden on the CLI with the ECR URL+tag, but documents the shape:
+  # repository: <acct>.dkr.ecr.<region>.amazonaws.com/vigil
+  pullPolicy: Always
+
+postgres:
+  enabled: false # use RDS, not an in-cluster DB (vigil-db secret created from the RDS DSN)
+  externalCidr: 10.0.0.0/16 # the VPC CIDR — lets pods egress to RDS through default-deny
+
+ingress:
+  enabled: true
+  className: alb
+  # ALB controller reads these to provision an internet-facing ALB that
+  # health-checks the api's /healthz. (Set as annotations in the template.)
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz

@@ -1,0 +1,9 @@
+# Applied via kubectl (not Helm) so the Pod Security labels exist before the
+# release installs into it — and because `helm --create-namespace` can't label.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vigil
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted

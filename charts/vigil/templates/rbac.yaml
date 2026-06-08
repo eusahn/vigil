@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vigil-operator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vigil-operator
+rules:
+  - apiGroups: [vigil.dev]
+    resources: [uptimechecks]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [vigil.dev]
+    resources: [uptimechecks/status]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vigil-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vigil-operator
+subjects:
+  - kind: ServiceAccount
+    name: vigil-operator
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vigil-api
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vigil-api
+rules:
+  - apiGroups: [vigil.dev]
+    resources: [uptimechecks]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vigil-api
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vigil-api
+subjects:
+  - kind: ServiceAccount
+    name: vigil-api
+    namespace: {{ .Release.Namespace }}

@@ -1,0 +1,11 @@
+{{- range .Values.checks }}
+---
+apiVersion: vigil.dev/v1
+kind: UptimeCheck
+metadata:
+  name: {{ .name }}
+spec:
+  url: {{ .url | quote }}
+  intervalSeconds: {{ .intervalSeconds | default 30 }}
+  timeoutSeconds: {{ .timeoutSeconds | default 5 }}
+{{- end }}

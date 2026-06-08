@@ -1,0 +1,88 @@
+{{- if .Values.postgres.enabled }}
+# DEV-ONLY ephemeral Postgres for local clusters (k3d). Deployment + emptyDir —
+# NOT a StatefulSet, NOT durable: data is lost on restart, which is fine because
+# history is best-effort and local clusters are disposable. On EKS this is
+# disabled (postgres.enabled=false) and the app points at RDS instead; the
+# vigil-db secret is created from the RDS endpoint (see the runbook).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vigil-db
+stringData:
+  POSTGRES_PASSWORD: {{ .Values.postgres.password | quote }}
+  dsn: "postgresql://vigil:{{ .Values.postgres.password }}@vigil-db:5432/vigil"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vigil-db
+spec:
+  selector:
+    app: vigil-db
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vigil-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vigil-db
+  template:
+    metadata:
+      labels:
+        app: vigil-db
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - name: POSTGRES_USER
+              value: vigil
+            - name: POSTGRES_DB
+              value: vigil
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vigil-db
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "vigil"]
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: data      # ephemeral on purpose — dev only
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+{{- end }}
